@@ -61,7 +61,10 @@ def save_checkpoint(path: str | Path, model, optimizer, scheduler, epoch: int, b
 
 
 def load_checkpoint(path: str | Path, map_location="cpu") -> dict:
-    return torch.load(path, map_location=map_location)
+    # weights_only=False because the file also holds optimizer/scheduler state and the config
+    # (MultiStepLR, for example, stores a collections.Counter). Unpickling can run code:
+    # only load checkpoints you created yourself.
+    return torch.load(path, map_location=map_location, weights_only=False)
 
 
 class CSVLogger:
