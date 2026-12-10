@@ -4,7 +4,7 @@
 
 An implementation of VGG-16 (Simonyan & Zisserman, 2014) written from basic PyTorch
 building blocks, with a hand-written CIFAR-10 data pipeline, training loop and evaluation.
-No `torchvision.models`, `torchvision.datasets` or `torchvision.transforms`.
+
 
 > Work in progress. See [ROADMAP.md](ROADMAP.md).
 
@@ -42,11 +42,11 @@ python -m vgg16.evaluate --checkpoint checkpoints/vgg16_bn/best.pt
 ## Training on a GPU
 
 Code is written and tested locally; full training runs on Google Colab with
-[notebooks/train_colab.ipynb](notebooks/train_colab.ipynb) (click the badge above).
+[notebooks/train_colab.ipynb](notebooks/train_colab.ipynb) .
 The notebook clones this repo, runs the tests, trains, evaluates, and saves checkpoints
 to Google Drive. Finished logs and plots are copied into `results/<run_name>/`.
 
-## Architecture
+## VGG-16 Architecture
 
 | Block | Layers | Output (CIFAR, 32x32 input) |
 |-------|--------|-----------------------------|
