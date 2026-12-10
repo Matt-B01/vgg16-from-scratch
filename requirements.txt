@@ -1,0 +1,7 @@
+# CPU build (no NVIDIA GPU on this machine):
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
+# On Colab / Kaggle torch is already installed with CUDA.
+torch>=2.5
+numpy>=1.26
+matplotlib>=3.8
+pytest>=8.0

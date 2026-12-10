@@ -1,0 +1,10 @@
+[project]
+name = "vgg16-from-scratch"
+version = "0.1.0"
+description = "VGG-16 implemented from scratch in PyTorch and trained on CIFAR-10"
+requires-python = ">=3.10"
+dependencies = ["torch>=2.5", "numpy>=1.26", "matplotlib>=3.8"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

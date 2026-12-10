@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+
+# Virtual environments
+.venv/
+venv/
+
+# Data, checkpoints and run outputs (too big for git)
+data/
+checkpoints/
+runs/*
+!runs/.gitkeep
+
+# Notebooks / editors
+.ipynb_checkpoints/
+.vscode/
+.idea/
