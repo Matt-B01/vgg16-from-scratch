@@ -23,8 +23,7 @@ Write down in `docs/notes.md`, in your own words:
 - [ ] Table 1, column D: the exact layer list of VGG-16
 - [ ] Why stacks of 3x3 convs instead of one 7x7 (receptive field, parameter count, extra non-linearities)
 - [ ] Training setup: SGD, momentum 0.9, weight decay 5e-4, dropout 0.5, lr 1e-2 divided by 10 on plateau, batch 256
-- [ ] How they initialised the deep nets (they trained the shallow net A first). Why that was a problem in 2014
-      and what fixes it today (Kaiming init, BatchNorm)
+
 
 ## Phase 2: The model (`vgg16/model.py`)
 - [ ] `make_features`: 13 conv layers + 5 max-pools from `VGG16_CFG`
@@ -33,7 +32,6 @@ Write down in `docs/notes.md`, in your own words:
 - [ ] `forward`
 - [ ] **Check:** `pytest tests/test_model.py` passes. The ImageNet version must have exactly **138,357,544** parameters.
 - [ ] Compute by hand where those parameters live (about 90% are in the first FC layer: 25088 x 4096).
-      Put this table in the README.
 
 ## Phase 3: The data pipeline (`vgg16/data.py`)
 - [ ] Download and extract CIFAR-10 with `urllib` + `tarfile`
