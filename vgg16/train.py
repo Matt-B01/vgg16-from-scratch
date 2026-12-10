@@ -21,40 +21,69 @@ from vgg16.utils import (
 )
 
 
-def train_one_epoch(model: nn.Module, loader: DataLoader, optimizer, criterion, device) -> tuple[float, float]:
-    """One pass over `loader`. Return (mean loss, mean accuracy).
+def train_one_epoch(model, loader, optimizer, criterion, device):
+    model.train()
+    loss_meter, acc_meter = AverageMeter(), AverageMeter()
+    for x, y in loader:
+        x, y = x.to(device, non_blocking=True), y.to(device, non_blocking=True)
 
-    For each batch: move to device -> forward -> loss -> optimizer.zero_grad() -> backward -> step.
-    Don't forget model.train(). Use AverageMeter for the running averages.
-    """
-    # TODO
-    raise NotImplementedError
+        logits = model(x)                       # forward
+        loss = criterion(logits, y)
+
+        optimizer.zero_grad(set_to_none=True)   # clear last batch's gradients
+        loss.backward()                         # compute new gradients
+        optimizer.step()                        # update the weights
+
+        n = y.size(0)
+        loss_meter.update(loss.item(), n)
+        acc_meter.update(accuracy(logits, y), n)
+    return loss_meter.avg, acc_meter.avg
 
 
 @torch.no_grad()
-def evaluate(model: nn.Module, loader: DataLoader, criterion, device) -> tuple[float, float]:
-    """Return (mean loss, mean accuracy) without updating weights. Don't forget model.eval() (why does it matter here?)."""
-    # TODO
-    raise NotImplementedError
+def evaluate(model, loader, criterion, device):
+    model.eval()
+    loss_meter, acc_meter = AverageMeter(), AverageMeter()
+    for x, y in loader:
+        x, y = x.to(device, non_blocking=True), y.to(device, non_blocking=True)
+        logits = model(x)
+        n = y.size(0)
+        loss_meter.update(criterion(logits, y).item(), n)
+        acc_meter.update(accuracy(logits, y), n)
+    return loss_meter.avg, acc_meter.avg
 
 
-def overfit_one_batch(cfg: TrainConfig, steps: int = 300) -> None:
-    """Sanity check: train on one fixed batch of 32 images until the loss is ~0.
+def overfit_one_batch(cfg, steps=300):
+    set_seed(cfg.seed)
+    device = get_device()
+    cfg = replace(cfg, augment=False, batch_size=32, num_workers=0)
 
-    1. Take one batch from the train loader (no augmentation, dropout=0).
-    2. Print the loss at step 0: should be about ln(10) = 2.30.
-    3. Run `steps` optimisation steps (Adam lr 1e-3 is fine here), print the loss every 25 steps.
-    If the loss doesn't go to ~0, something is wrong in the model or the loop.
-    """
-    # TODO
-    raise NotImplementedError
+    train_loader, _, _ = make_loaders(cfg)
+    x, y = next(iter(train_loader))              
+    x, y = x.to(device), y.to(device)
+
+    model = vgg16_cifar(batch_norm=cfg.batch_norm, dropout=0.0).to(device)
+    criterion = nn.CrossEntropyLoss()
+    optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
+
+    model.train()
+    for step in range(steps + 1):
+        logits = model(x)
+        loss = criterion(logits, y)
+        if step % 25 == 0:
+            print(f"step {step:4d}  loss {loss.item():.4f}  acc {accuracy(logits, y):.2f}")
+        optimizer.zero_grad()
+        loss.backward()
+        optimizer.step()
 
 
-def build_scheduler(cfg: TrainConfig, optimizer):
-    """cosine: torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=cfg.epochs)
-    step:   torch.optim.lr_scheduler.MultiStepLR(optimizer, milestones=[50%, 75% of epochs], gamma=0.1)"""
-    # TODO
-    raise NotImplementedError
+def build_scheduler(cfg, optimizer):
+    if cfg.scheduler == "cosine":
+        return torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=cfg.epochs)
+    if cfg.scheduler == "step":
+        milestones = [int(cfg.epochs * 0.5), int(cfg.epochs * 0.75)]
+        return torch.optim.lr_scheduler.MultiStepLR(optimizer, milestones=milestones, gamma=0.1)
+    raise ValueError(f"unknown scheduler: {cfg.scheduler}")
 
 
 def train(cfg: TrainConfig, resume: str | None = None) -> None:
@@ -78,18 +107,41 @@ def train(cfg: TrainConfig, resume: str | None = None) -> None:
     best_acc = 0.0
     start_epoch = 1
     if resume is not None:
-        # TODO: load_checkpoint(resume, device), then load the model, optimizer and scheduler state dicts,
-        #       and set start_epoch = ckpt["epoch"] + 1, best_acc = ckpt["best_acc"]
-        raise NotImplementedError
-
+        ckpt = load_checkpoint(resume, map_location=device)
+        model.load_state_dict(ckpt["model"])
+        optimizer.load_state_dict(ckpt["optimizer"])
+        if ckpt["scheduler"] is not None:
+            scheduler.load_state_dict(ckpt["scheduler"])
+        start_epoch = ckpt["epoch"] + 1
+        best_acc = ckpt["best_acc"]
+        print(f"resumed from {resume}, continuing at epoch {start_epoch}")
     for epoch in range(start_epoch, cfg.epochs + 1):
-        # TODO:
-        #  - train_one_epoch, evaluate on val_loader, scheduler.step()
-        #  - logger.log({...}) and print a one-line summary
-        #  - if val_acc > best_acc: save_checkpoint(f"checkpoints/{cfg.name}/best.pt", ...)
-        #  - always save checkpoints/{cfg.name}/last.pt (so you can resume)
-        raise NotImplementedError
+        t0 = time.time()
+        lr = optimizer.param_groups[0]["lr"]          # the lr used during this epoch
 
+        train_loss, train_acc = train_one_epoch(model, train_loader, optimizer, criterion, device)
+        val_loss, val_acc = evaluate(model, val_loader, criterion, device)
+        scheduler.step()
+        seconds = time.time() - t0
+
+        logger.log({
+            "epoch": epoch, "lr": lr,
+            "train_loss": round(train_loss, 4), "train_acc": round(train_acc, 4),
+            "val_loss": round(val_loss, 4), "val_acc": round(val_acc, 4),
+            "seconds": round(seconds, 1),
+        })
+        print(f"epoch {epoch:3d}/{cfg.epochs} | lr {lr:.4f} | "
+              f"train {train_loss:.3f} / {train_acc:.3f} | "
+              f"val {val_loss:.3f} / {val_acc:.3f} | {seconds:.0f}s")
+
+        if val_acc > best_acc:
+            best_acc = val_acc
+            save_checkpoint(f"checkpoints/{cfg.name}/best.pt", model, optimizer, scheduler,
+                            epoch, best_acc, cfg.to_dict())
+        save_checkpoint(f"checkpoints/{cfg.name}/last.pt", model, optimizer, scheduler,
+                        epoch, best_acc, cfg.to_dict())
+
+    print(f"best val accuracy: {best_acc:.4f}")
 
 def parse_args() -> tuple[TrainConfig, argparse.Namespace]:
     p = argparse.ArgumentParser(description="Train VGG-16 on CIFAR-10")
